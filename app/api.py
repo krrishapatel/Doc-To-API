@@ -1,9 +1,14 @@
 import tempfile
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+from app.billing import (
+    create_checkout_session,
+    get_usage,
+)
 from app.config import settings
 from app.extraction import extract_text_from_pdf, extract_with_schema, infer_schema
 from app.models import DocumentSchema, ExtractionResult, InferSchemaResponse, Template
@@ -23,6 +28,18 @@ app = FastAPI(
     ),
     version="0.1.0",
 )
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+# ── Landing Page ─────────────────────────────────────────────────────────────
+
+
+@app.get("/", response_class=HTMLResponse)
+def landing_page():
+    """Serve the landing page."""
+    html = (STATIC_DIR / "index.html").read_text()
+    return HTMLResponse(content=html)
 
 
 @app.get("/health")
@@ -154,3 +171,69 @@ async def _read_pdf(file: UploadFile) -> list[dict]:
         )
 
     return pages
+
+
+# ── Billing ──────────────────────────────────────────────────────────────────
+
+
+@app.get("/usage")
+def get_current_usage(api_key: str = "demo"):
+    """Check extraction usage for an API key."""
+    return get_usage(api_key)
+
+
+@app.post("/billing/checkout")
+def create_stripe_checkout(tier: str, api_key: str = "demo"):
+    """Create a Stripe checkout session for upgrading."""
+    price_ids = {
+        "pro": settings.stripe_pro_price_id,
+        "business": settings.stripe_business_price_id,
+    }
+
+    price_id = price_ids.get(tier)
+    if not price_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid tier. Choose 'pro' or 'business'.",
+        )
+
+    url = create_checkout_session(
+        price_id=price_id,
+        success_url="http://localhost:8000/?upgraded=true",
+        cancel_url="http://localhost:8000/#pricing",
+    )
+
+    if not url:
+        raise HTTPException(
+            status_code=503,
+            detail="Stripe not configured. Set DOCTOAPI_STRIPE_SECRET_KEY.",
+        )
+
+    return {"checkout_url": url}
+
+
+@app.post("/billing/webhook")
+async def stripe_webhook(request: Request):
+    """Handle Stripe webhook events (subscription created/cancelled)."""
+    import stripe
+
+    payload = await request.body()
+    sig = request.headers.get("stripe-signature", "")
+
+    if not settings.stripe_webhook_secret:
+        raise HTTPException(status_code=503, detail="Webhook secret not configured.")
+
+    try:
+        event = stripe.Webhook.construct_event(
+            payload, sig, settings.stripe_webhook_secret
+        )
+    except (ValueError, stripe.error.SignatureVerificationError):
+        raise HTTPException(status_code=400, detail="Invalid signature.")
+
+    if event["type"] == "checkout.session.completed":
+        # TODO: Map session customer_email to api_key and upgrade tier
+        # session = event["data"]["object"]
+        # upgrade_tier(api_key, session["metadata"]["tier"])
+        pass
+
+    return {"received": True}

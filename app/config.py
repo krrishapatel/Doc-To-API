@@ -8,6 +8,10 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/doctoapi.db"
     max_file_size_mb: int = 20
     free_tier_extractions: int = 50
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_pro_price_id: str = ""
+    stripe_business_price_id: str = ""
 
     model_config = {"env_prefix": "DOCTOAPI_"}
 

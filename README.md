@@ -101,17 +101,50 @@ Returns:
 }
 ```
 
+**`confidence` and `source_pages` are self-reported by the model, not measured.**
+They are what the LLM answered when asked how confident it was and which pages it
+used. Nothing checks either against the document. Do not treat `confidence` as a
+calibrated probability or use it as an automated accept/reject threshold.
+
 ## API Reference
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Health check |
-| POST | `/infer` | Upload PDF, get AI-inferred schema |
-| POST | `/extract` | Extract data using a saved template |
-| POST | `/templates` | Save a schema as a reusable template |
-| GET | `/templates` | List all templates |
-| GET | `/templates/{id}` | Get a specific template |
-| DELETE | `/templates/{id}` | Delete a template |
+| Method | Endpoint | Metered | Description |
+|--------|----------|---------|-------------|
+| GET | `/health` | no | Health check |
+| POST | `/infer` | yes | Upload PDF, get AI-inferred schema |
+| POST | `/extract` | yes | Extract data using a saved template |
+| POST | `/templates` | no | Save a schema as a reusable template |
+| GET | `/templates` | no | List all templates |
+| GET | `/templates/{id}` | no | Get a specific template |
+| DELETE | `/templates/{id}` | no | Delete a template |
+| GET | `/usage` | no | Extractions used and remaining for an api_key |
+| POST | `/billing/checkout` | no | Start a Stripe subscription checkout |
+| POST | `/billing/webhook` | no | Apply a completed checkout to an api_key |
+
+## Metering, and what it is not
+
+Both paid endpoints are metered. `/infer` counts too, because it makes the same
+model call, and an unmetered `/infer` would be a free way around the limit. The
+count goes up only after the call succeeds, so a failed extraction is not charged.
+Tier limits live in `config.py` and nowhere else, so the pricing page has exactly
+one number to disagree with.
+
+| Tier | Extractions/mo | Templates |
+|---|---|---|
+| free | 50 | 3 |
+| pro | 1,000 | unlimited |
+| business | 10,000 | unlimited |
+
+**The quota is a product limit, not a security boundary.** `api_key` is a query
+parameter and nothing authenticates it, so anyone can pick a new key and start
+over at zero. API key authentication is on the roadmap below and is what would
+make the limit enforceable. What metering does buy today is that the code and the
+pricing page agree, and that a runaway client stops instead of billing the
+operator's OpenAI account indefinitely.
+
+Templates are also stored in one shared directory rather than per key, so the
+template limit counts every template on the instance. That is correct for the
+single-tenant deploy this is and wrong for a multi-tenant one.
 
 ## Architecture
 
@@ -119,14 +152,21 @@ Returns:
 doctoapi/
 ├── app/
 │   ├── api.py          # FastAPI endpoints
-│   ├── config.py       # Settings (env vars)
+│   ├── billing.py      # Usage metering + Stripe checkout
+│   ├── config.py       # Settings (env vars), including tier limits
 │   ├── extraction.py   # PDF parsing + LLM schema inference + extraction
 │   ├── models.py       # Pydantic models
-│   └── templates.py    # Template CRUD (file-based storage)
+│   ├── templates.py    # Template CRUD (file-based storage)
+│   └── static/         # Landing page
 ├── tests/
 ├── Dockerfile
 └── pyproject.toml
 ```
+
+Schema inference sends only the first `DOCTOAPI_INFER_PAGE_LIMIT` pages (default
+5) to the model, since recognizing a document's shape does not need all of it and
+the whole thing would be paid for on every call. Extraction sends every page,
+because a field can be anywhere.
 
 ## Development
 
@@ -145,7 +185,10 @@ ruff format .
 - [ ] Webhook delivery (extract → POST to your URL)
 - [ ] Batch processing (upload 100 invoices at once)
 - [ ] Web UI for schema editing
-- [ ] API key authentication + usage tracking
+- [x] Usage tracking and per-tier quotas
+- [ ] **API key authentication.** Until this exists the quota above is bypassable
+      by choosing a different key, so it limits accidents rather than abuse.
+- [ ] Per-key template storage, so the template limit is per tenant
 - [ ] Zapier/Make integration
 
 ## License

@@ -20,7 +20,10 @@ def extract_text_from_pdf(file_path: str) -> list[dict]:
 def infer_schema(pages: list[dict]) -> InferSchemaResponse:
     client = OpenAI(api_key=settings.openai_api_key)
 
-    combined_text = "\n\n".join(f"[Page {p['page']}]\n{p['text']}" for p in pages[:5])
+    combined_text = "\n\n".join(
+        f"[Page {p['page']}]\n{p['text']}"
+        for p in pages[: settings.infer_page_limit]
+    )
 
     response = client.chat.completions.create(
         model=settings.openai_model,

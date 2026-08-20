@@ -18,11 +18,11 @@ def save_template(schema: DocumentSchema) -> Template:
         id=str(uuid.uuid4()),
         name=schema.name,
         description=schema.description,
-        schema=schema,
+        document_schema=schema,
         created_at=datetime.now(timezone.utc).isoformat(),
     )
     path = TEMPLATES_DIR / f"{template.id}.json"
-    path.write_text(template.model_dump_json(indent=2))
+    path.write_text(template.model_dump_json(indent=2, by_alias=True))
     return template
 
 

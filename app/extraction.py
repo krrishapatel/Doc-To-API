@@ -21,8 +21,7 @@ def infer_schema(pages: list[dict]) -> InferSchemaResponse:
     client = OpenAI(api_key=settings.openai_api_key)
 
     combined_text = "\n\n".join(
-        f"[Page {p['page']}]\n{p['text']}"
-        for p in pages[: settings.infer_page_limit]
+        f"[Page {p['page']}]\n{p['text']}" for p in pages[: settings.infer_page_limit]
     )
 
     response = client.chat.completions.create(

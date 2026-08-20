@@ -33,9 +33,7 @@ def a_template():
     from app.models import DocumentSchema
     from app.templates import save_template
 
-    return save_template(
-        DocumentSchema(name="invoice", description="", fields=[])
-    )
+    return save_template(DocumentSchema(name="invoice", description="", fields=[]))
 
 
 def _mock_extraction():
@@ -112,7 +110,8 @@ async def test_over_quota_extract_is_refused_before_the_paid_call(client, a_temp
 
     with patch("app.api.extract_with_schema") as llm:
         resp = await client.post(
-            "/extract", params={"template_name": "invoice", "api_key": "maxed"},
+            "/extract",
+            params={"template_name": "invoice", "api_key": "maxed"},
             files=PDF,
         )
 
@@ -232,8 +231,13 @@ async def test_webhook_upgrades_the_paying_key(client, monkeypatch):
 
 @pytest.mark.parametrize(
     "metadata",
-    [{}, {"tier": "pro"}, {"api_key": "buyer"}, {"api_key": "buyer", "tier": "free"},
-     {"api_key": "../escape", "tier": "pro"}],
+    [
+        {},
+        {"tier": "pro"},
+        {"api_key": "buyer"},
+        {"api_key": "buyer", "tier": "free"},
+        {"api_key": "../escape", "tier": "pro"},
+    ],
 )
 async def test_webhook_returns_200_but_does_not_upgrade_on_bad_metadata(
     client, monkeypatch, metadata

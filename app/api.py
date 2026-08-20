@@ -334,9 +334,9 @@ async def stripe_webhook(request: Request):
         raise HTTPException(status_code=400, detail="Invalid signature.") from err
 
     if event["type"] == "checkout.session.completed":
-        metadata = (event["data"]["object"].get("metadata") or {}) if event.get(
-            "data"
-        ) else {}
+        metadata = (
+            (event["data"]["object"].get("metadata") or {}) if event.get("data") else {}
+        )
         api_key = metadata.get("api_key")
         tier = metadata.get("tier")
         if not api_key or tier not in ("pro", "business"):

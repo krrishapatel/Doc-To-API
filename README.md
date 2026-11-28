@@ -1,28 +1,25 @@
 # doctoapi
 
-Upload any document, get a typed REST API. Turns PDFs into structured JSON in seconds.
+Upload a PDF, get its data back as structured JSON through a REST API. The model
+proposes a schema from a sample document, you save it as a template, and later
+documents of the same kind are extracted against that template.
 
 [![CI](https://github.com/krrishapatel/doctoapi/actions/workflows/ci.yml/badge.svg)](https://github.com/krrishapatel/doctoapi/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-## The Problem
+## Why
 
-You have PDFs (invoices, contracts, resumes, medical forms). You need the data inside them as structured JSON. Current options:
-
-- **Manual entry** — slow, expensive, error-prone
-- **AWS Textract / Google Document AI** — complex setup, enterprise pricing
-- **Custom regex/parsing** — breaks when document format changes
-
-## The Solution
+Getting data out of PDFs like invoices, contracts or forms usually means manual
+entry, a hosted service like AWS Textract or Google Document AI with its own setup
+and pricing, or regex parsers that break when the layout changes. This skips the
+upfront template work: the schema is inferred, not hand-written.
 
 ```
-Upload PDF → AI infers the schema → Extract structured data → Get JSON via API
+Upload PDF → infer schema → save as template → extract JSON via API
 ```
 
-One API call. No templates to configure upfront. No regex. Works on any document type.
-
-## Quick Start
+## Quick start
 
 ```bash
 git clone https://github.com/krrishapatel/doctoapi.git
@@ -47,7 +44,7 @@ curl -X POST http://localhost:8000/infer \
   -F "file=@invoice.pdf"
 ```
 
-Returns the AI-suggested schema + sample extraction:
+Returns the suggested schema and a sample extraction:
 
 ```json
 {
@@ -106,7 +103,7 @@ They are what the LLM answered when asked how confident it was and which pages i
 used. Nothing checks either against the document. Do not treat `confidence` as a
 calibrated probability or use it as an automated accept/reject threshold.
 
-## API Reference
+## API reference
 
 | Method | Endpoint | Metered | Description |
 |--------|----------|---------|-------------|

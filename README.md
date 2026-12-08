@@ -4,7 +4,7 @@ Upload a PDF, get its data back as structured JSON through a REST API. The model
 proposes a schema from a sample document, you save it as a template, and later
 documents of the same kind are extracted against that template.
 
-[![CI](https://github.com/krrishapatel/doctoapi/actions/workflows/ci.yml/badge.svg)](https://github.com/krrishapatel/doctoapi/actions/workflows/ci.yml)
+[![CI](https://github.com/krrishapatel/Doc-To-API/actions/workflows/ci.yml/badge.svg)](https://github.com/krrishapatel/Doc-To-API/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -22,8 +22,8 @@ Upload PDF → infer schema → save as template → extract JSON via API
 ## Quick start
 
 ```bash
-git clone https://github.com/krrishapatel/doctoapi.git
-cd doctoapi
+git clone https://github.com/krrishapatel/Doc-To-API.git
+cd Doc-To-API
 pip install -e ".[dev]"
 
 # Set your OpenAI key

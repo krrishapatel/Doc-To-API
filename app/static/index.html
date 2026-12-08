@@ -200,14 +200,14 @@
     <div class="container">
         <section class="hero">
             <h1>doctoapi</h1>
-            <p>Upload any document. Get structured JSON back. One API call, no templates to configure, works on any PDF.</p>
+            <p>Upload a sample PDF, review the schema the model suggests, then extract every similar document as JSON. Text-based PDFs only for now.</p>
             <a href="/demo" class="cta-btn">Try the demo →</a>
-            <a href="https://github.com/krrishapatel/doctoapi" class="cta-secondary">View on GitHub</a>
+            <a href="https://github.com/krrishapatel/Doc-To-API" class="cta-secondary">View on GitHub</a>
         </section>
 
         <div class="code-block">
             <pre><span class="comment"># Upload an invoice, get structured data back</span>
-curl -X POST https://api.doctoapi.com/extract \
+curl -X POST http://localhost:8000/extract \
   -F "file=@invoice.pdf" \
   -F "template_name=invoice"
 
@@ -226,7 +226,7 @@ curl -X POST https://api.doctoapi.com/extract \
             <div class="step">
                 <div class="step-number">1</div>
                 <h3>Upload a PDF</h3>
-                <p>Send any document to our API. Invoices, contracts, forms — anything.</p>
+                <p>Send a text-based PDF: an invoice, contract or form.</p>
             </div>
             <div class="step">
                 <div class="step-number">2</div>
@@ -236,7 +236,7 @@ curl -X POST https://api.doctoapi.com/extract \
             <div class="step">
                 <div class="step-number">3</div>
                 <h3>Get structured JSON</h3>
-                <p>Every field extracted, typed, and returned with confidence scores.</p>
+                <p>Every field in the template comes back as JSON. Fields that aren't in the document come back null.</p>
             </div>
         </section>
 
@@ -283,7 +283,7 @@ curl -X POST https://api.doctoapi.com/extract \
         <div class="container">
             Built by <a href="https://github.com/krrishapatel">Krrisha Patel</a> ・
             <a href="/docs">API Docs</a> ・
-            <a href="https://github.com/krrishapatel/doctoapi">GitHub</a>
+            <a href="https://github.com/krrishapatel/Doc-To-API">GitHub</a>
         </div>
     </footer>
 

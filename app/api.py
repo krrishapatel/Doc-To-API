@@ -48,6 +48,16 @@ def landing_page():
     return HTMLResponse(content=html)
 
 
+@app.get("/demo", response_class=HTMLResponse)
+def demo_page():
+    """A clickable front end for the infer -> template -> extract flow.
+
+    Plain HTML and fetch() against the same public endpoints, so it adds no
+    behavior the API does not already have.
+    """
+    return HTMLResponse(content=(STATIC_DIR / "demo.html").read_text())
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}

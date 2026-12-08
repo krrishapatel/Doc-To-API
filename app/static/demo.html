@@ -5,158 +5,261 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>doctoapi demo</title>
     <style>
+        :root {
+            --bg: #1b1815;
+            --panel: #201c18;
+            --ink: #efe6d6;
+            --muted: #a89f90;
+            --ochre: #d4a25a;
+            --leaf: #7fae9c;
+            --red: #d97a6c;
+            --line: rgba(239, 230, 214, 0.14);
+            --mono: 'SF Mono', Menlo, Consolas, monospace;
+        }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            color: #1a1a2e;
-            background: #fafafa;
+            color: var(--ink);
+            background: var(--bg);
             line-height: 1.5;
         }
-        .container { max-width: 860px; margin: 0 auto; padding: 32px 24px 64px; }
-        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
-        header h1 {
-            font-size: 1.8rem;
-            font-weight: 800;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-        header a { color: #667eea; text-decoration: none; margin-left: 16px; font-size: 0.95rem; }
-        .usage { font-size: 0.85rem; color: #666; }
+        .container { max-width: 1320px; margin: 0 auto; padding: 32px 24px 64px; }
 
-        .card {
-            background: white;
-            border: 1px solid #e5e5ef;
+        header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; gap: 16px; flex-wrap: wrap; }
+        header h1 { font-family: var(--mono); font-size: 1.3rem; font-weight: 600; }
+        header nav { font-size: 0.9rem; }
+        header a { color: var(--muted); text-decoration: none; margin-left: 18px; }
+        header a:hover { color: var(--ink); }
+        .usage { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+        .lede { color: var(--muted); margin-bottom: 28px; max-width: 760px; }
+
+        /* One "window" per endpoint: a title bar, then the panels side by side. */
+        .window {
+            border: 1px solid var(--line);
             border-radius: 12px;
-            padding: 24px;
-            margin-bottom: 20px;
+            padding: 14px;
+            margin-bottom: 28px;
         }
-        .card h2 { font-size: 1.1rem; margin-bottom: 4px; }
-        .card .hint { color: #777; font-size: 0.9rem; margin-bottom: 16px; }
-        .step-tag {
-            display: inline-block;
-            width: 26px; height: 26px; line-height: 26px;
-            text-align: center; border-radius: 50%;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white; font-size: 0.85rem; font-weight: 700; margin-right: 8px;
+        .bar {
+            display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+            border: 1px solid var(--line); border-radius: 8px;
+            padding: 10px 14px; margin-bottom: 14px;
+            font-family: var(--mono); font-size: 0.85rem;
         }
-        .hidden { display: none; }
+        .dots { display: flex; gap: 6px; }
+        .dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(239, 230, 214, 0.2); display: block; }
+        .bar .app { font-weight: 600; }
+        .bar .method { color: var(--ochre); font-weight: 600; }
+        .pill {
+            border: 1px solid var(--line); border-radius: 999px;
+            padding: 1px 9px; font-size: 0.75rem; color: var(--muted);
+        }
+        .pill.ok { color: var(--leaf); border-color: rgba(127, 174, 156, 0.5); }
+        .pill.error { color: var(--red); border-color: rgba(217, 122, 108, 0.5); }
+        .pill.wait { color: var(--ochre); border-color: rgba(212, 162, 90, 0.5); }
+        .bar .right { margin-left: auto; color: var(--muted); font-size: 0.75rem; }
+
+        .panels { display: grid; gap: 14px; }
+        .panels.three { grid-template-columns: 1.05fr 0.95fr 1.4fr; }
+        .panels.two { grid-template-columns: 1fr 1.4fr; }
+        @media (max-width: 960px) { .panels.three, .panels.two { grid-template-columns: 1fr; } }
+
+        .panel {
+            border: 1px solid var(--line); border-radius: 8px;
+            background: var(--panel);
+            display: flex; flex-direction: column; min-width: 0;
+        }
+        .panel-head {
+            padding: 9px 14px; border-bottom: 1px solid var(--line);
+            font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.06em;
+            color: var(--muted); text-transform: uppercase;
+        }
+        .panel-head b { color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 600; margin-left: 6px; }
+        .panel-body { padding: 14px; flex: 1; min-height: 0; }
+        .empty { color: var(--muted); font-size: 0.85rem; font-style: italic; }
+
+        .cmd { font-family: var(--mono); font-size: 0.8rem; color: var(--ink); white-space: pre-wrap; margin-bottom: 12px; }
+        .cmd .str { color: var(--ochre); }
+        .cmd .dim { color: var(--muted); }
 
         .drop {
             display: block;
-            border: 2px dashed #c7c9f0;
-            border-radius: 10px;
-            padding: 28px;
+            border: 1px dashed rgba(239, 230, 214, 0.28);
+            border-radius: 8px;
+            padding: 22px 16px;
             text-align: center;
-            color: #667eea;
+            color: var(--muted);
+            font-size: 0.9rem;
             cursor: pointer;
         }
-        .drop.over { background: #f1f2ff; }
+        .drop:hover, .drop.over { border-color: var(--ochre); color: var(--ink); }
         .drop input { display: none; }
 
+        .preview {
+            display: none;
+            width: 100%; height: 460px; margin-top: 12px;
+            border: 0; border-radius: 6px; background: white;
+        }
+        .preview.shown { display: block; }
+
+        /* Inferred schema: one row per field, editable in place. */
+        .field { padding: 6px 0 7px; border-bottom: 1px solid var(--line); }
+        .field:last-child { border-bottom: 0; }
+        .field.off { opacity: 0.35; }
+        .field-top { display: flex; align-items: center; gap: 8px; }
+        .field input[type=text], .field select, .name-input, .template-select {
+            background: transparent; color: var(--ink);
+            border: 1px solid transparent; border-radius: 5px;
+            padding: 1px 4px; font: inherit; line-height: 1.35;
+        }
+        .field input[type=text]:hover, .field select:hover,
+        .field input[type=text]:focus, .field select:focus { border-color: var(--line); outline: none; }
+        .field .fname { font-family: var(--mono); font-size: 0.85rem; flex: 1; min-width: 0; }
+        .field .ftype { font-family: var(--mono); font-size: 0.78rem; color: var(--ochre); -webkit-appearance: none; appearance: none; text-align: right; cursor: pointer; }
+        .field .ftype option { background: var(--panel); color: var(--ink); }
+        .field .fdesc { width: 100%; font-size: 0.76rem; color: var(--muted); }
+        .field .keep { margin-left: 4px; }
+        .field .keep { accent-color: var(--ochre); }
+
+        .save-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+        .name-input, .template-select { border-color: var(--line); padding: 7px 10px; font-family: var(--mono); font-size: 0.85rem; }
+        .name-input { flex: 1; min-width: 140px; }
+        .template-select { width: 100%; margin-bottom: 12px; }
+        .template-select option { background: var(--panel); }
+
         button {
-            padding: 10px 20px;
-            border: none;
-            border-radius: 8px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            font-weight: 600;
-            font-size: 0.95rem;
+            padding: 7px 16px;
+            border: 1px solid var(--ochre);
+            border-radius: 6px;
+            background: transparent;
+            color: var(--ochre);
+            font-family: var(--mono);
+            font-size: 0.85rem;
             cursor: pointer;
         }
-        button.secondary { background: white; color: #667eea; border: 2px solid #667eea; }
+        button:hover { background: rgba(212, 162, 90, 0.12); }
         button:disabled { opacity: 0.5; cursor: wait; }
-        .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
 
-        table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-        th { text-align: left; color: #777; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid #eee; }
-        td { padding: 6px 8px; border-bottom: 1px solid #f3f3f3; vertical-align: top; }
-        td input[type=text], td select {
-            width: 100%; padding: 5px 7px; border: 1px solid #ddd; border-radius: 6px; font: inherit;
+        pre.json {
+            font-family: var(--mono); font-size: 0.78rem; line-height: 1.6;
+            white-space: pre-wrap; word-break: break-word; color: var(--ink);
         }
-        td.value { font-family: 'SF Mono', Menlo, monospace; word-break: break-word; }
-        .missing { color: #aaa; font-style: italic; }
-        input.name-input { max-width: 260px; padding: 7px 9px; border: 1px solid #ddd; border-radius: 6px; font: inherit; }
-        select.template-select { padding: 8px; border: 1px solid #ddd; border-radius: 6px; font: inherit; }
+        .json .k { color: var(--ochre); }
+        .json .s { color: var(--leaf); }
+        .json .n { color: var(--ink); }
+        .json .l { color: var(--muted); }
 
-        .status { margin-top: 12px; font-size: 0.9rem; }
-        .status.error { color: #c0392b; }
-        .status.ok { color: #1e8449; }
-        .status.wait { color: #667eea; }
+        .status { margin-top: 10px; font-family: var(--mono); font-size: 0.8rem; }
+        .status:empty { display: none; }
+        .status.error { color: var(--red); }
+        .status.ok { color: var(--leaf); }
+        .status.wait { color: var(--ochre); }
         .note {
-            margin-top: 14px; padding: 10px 12px; border-radius: 8px;
-            background: #fff8e6; color: #7a5b00; font-size: 0.85rem;
-        }
-        details { margin-top: 14px; font-size: 0.85rem; }
-        details pre {
-            margin-top: 8px; background: #1a1a2e; color: #e0e0e0;
-            padding: 12px; border-radius: 8px; overflow-x: auto;
+            margin-top: 14px; padding: 10px 12px; border-radius: 6px;
+            border: 1px solid var(--line);
+            color: var(--muted); font-size: 0.8rem;
         }
     </style>
 </head>
 <body>
 <div class="container">
     <header>
-        <h1>doctoapi demo</h1>
-        <div>
+        <h1>doctoapi</h1>
+        <nav>
             <span class="usage" id="usage"></span>
             <a href="/">Home</a>
             <a href="/docs">API docs</a>
-        </div>
+        </nav>
     </header>
+    <p class="lede">Upload a sample PDF and the model proposes a schema for it. Fix anything it got wrong,
+        save it as a template, then extract any document of that kind into JSON.</p>
 
-    <!-- Step 1: infer a schema from a sample document -->
-    <div class="card">
-        <h2><span class="step-tag">1</span>Upload a sample PDF</h2>
-        <p class="hint">The model reads it and suggests which fields this kind of document has.</p>
-        <label class="drop" id="infer-drop">
-            <input type="file" accept=".pdf" id="infer-file">
-            <span id="infer-label">Drop a PDF here or click to choose</span>
-        </label>
-        <div class="status" id="infer-status"></div>
-    </div>
+    <!-- Infer a schema, review it, save it as a template -->
+    <section class="window">
+        <div class="bar">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span class="app">doctoapi</span>
+            <span><span class="method">POST</span> /infer</span>
+            <span class="pill" id="infer-pill">ready</span>
+            <span class="pill" id="infer-time" hidden></span>
+            <span class="right">step 1 · infer a schema</span>
+        </div>
+        <div class="panels three">
+            <div class="panel">
+                <div class="panel-head">request<b id="infer-file-name"></b></div>
+                <div class="panel-body">
+                    <div class="cmd" id="infer-cmd"><span class="dim">$</span> curl -X POST localhost/infer \
+    -F <span class="str">"file=@your.pdf"</span></div>
+                    <label class="drop" id="infer-drop">
+                        <input type="file" accept=".pdf" id="infer-file">
+                        <span id="infer-label">Drop a PDF here or click to choose</span>
+                    </label>
+                    <iframe class="preview" id="infer-preview" title="Uploaded PDF"></iframe>
+                    <div class="status" id="infer-status"></div>
+                </div>
+            </div>
 
-    <!-- Step 2: review the suggested schema and save it -->
-    <div class="card hidden" id="review-card">
-        <h2><span class="step-tag">2</span>Review the fields, then save as a template</h2>
-        <p class="hint">
-            Detected type: <b id="doc-type"></b>. Rename, retype or untick anything the model got wrong.
-        </p>
-        <table>
-            <thead><tr><th>Keep</th><th>Field</th><th>Type</th><th>Description</th><th>Found in sample</th></tr></thead>
-            <tbody id="fields-body"></tbody>
-        </table>
-        <div class="row">
-            <input class="name-input" id="template-name" placeholder="template name">
-            <button id="save-btn">Save template</button>
-        </div>
-        <div class="status" id="save-status"></div>
-    </div>
+            <div class="panel">
+                <div class="panel-head">inferred schema<b id="schema-head"></b></div>
+                <div class="panel-body">
+                    <p class="empty" id="schema-empty">Fields the model finds will show up here. Rename, retype or untick anything it got wrong.</p>
+                    <div id="review" hidden>
+                        <div id="fields-body"></div>
+                        <div class="save-row">
+                            <input class="name-input" id="template-name" placeholder="template name">
+                            <button id="save-btn">Save template</button>
+                        </div>
+                        <div class="status" id="save-status"></div>
+                    </div>
+                </div>
+            </div>
 
-    <!-- Step 3: extract from any document with a saved template -->
-    <div class="card">
-        <h2><span class="step-tag">3</span>Extract data with a template</h2>
-        <p class="hint">Pick a saved template and upload a document of that kind.</p>
-        <div class="row" style="margin-top:0">
-            <select class="template-select" id="template-select"></select>
+            <div class="panel">
+                <div class="panel-head">response<b>sample_extraction</b></div>
+                <div class="panel-body">
+                    <p class="empty" id="sample-empty">The values the model pulled out of your sample will show up here.</p>
+                    <pre class="json" id="sample-json" hidden></pre>
+                </div>
+            </div>
         </div>
-        <label class="drop" id="extract-drop" style="margin-top:14px">
-            <input type="file" accept=".pdf" id="extract-file">
-            <span id="extract-label">Drop a PDF here or click to choose</span>
-        </label>
-        <div class="status" id="extract-status"></div>
-        <div id="result" class="hidden" style="margin-top:16px">
-            <table>
-                <thead><tr><th>Field</th><th>Value</th></tr></thead>
-                <tbody id="result-body"></tbody>
-            </table>
-            <div class="note" id="result-note"></div>
-            <details>
-                <summary>Raw JSON response</summary>
-                <pre id="result-raw"></pre>
-            </details>
+    </section>
+
+    <!-- Extract from any document with a saved template -->
+    <section class="window">
+        <div class="bar">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span class="app">doctoapi</span>
+            <span><span class="method">POST</span> /extract</span>
+            <span class="pill" id="extract-pill">ready</span>
+            <span class="pill" id="extract-time" hidden></span>
+            <span class="right">step 2 · extract with a template</span>
         </div>
-    </div>
+        <div class="panels two">
+            <div class="panel">
+                <div class="panel-head">request<b id="extract-file-name"></b></div>
+                <div class="panel-body">
+                    <select class="template-select" id="template-select"></select>
+                    <label class="drop" id="extract-drop">
+                        <input type="file" accept=".pdf" id="extract-file">
+                        <span id="extract-label">Drop a PDF here or click to choose</span>
+                    </label>
+                    <iframe class="preview" id="extract-preview" title="Uploaded PDF"></iframe>
+                    <div class="status" id="extract-status"></div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-head">response<b>data</b></div>
+                <div class="panel-body">
+                    <p class="empty" id="result-empty">Pick a saved template and upload a document of that kind.</p>
+                    <div id="result" hidden>
+                        <pre class="json" id="result-json"></pre>
+                        <div class="note" id="result-note"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
 </div>
 
 <script>
@@ -165,7 +268,7 @@
     const API_KEY = "demo";
     const TYPES = ["string", "number", "boolean", "array", "object"];
 
-    let inferred = null; // last /infer response, kept so step 2 can edit it
+    let inferred = null; // last /infer response, kept so the schema panel can edit it
 
     const $ = (id) => document.getElementById(id);
 
@@ -173,6 +276,18 @@
         const el = $(id);
         el.textContent = text;
         el.className = "status " + (kind || "");
+    }
+
+    function setPill(id, text, kind) {
+        const el = $(id);
+        el.textContent = text;
+        el.className = "pill " + (kind || "");
+    }
+
+    function setTime(id, ms) {
+        const el = $(id);
+        el.textContent = `${(ms / 1000).toFixed(1)} s`;
+        el.hidden = false;
     }
 
     // FastAPI errors come back as {"detail": "..."}, or a list of them for
@@ -192,12 +307,18 @@
         ));
     }
 
-    // null/undefined/"" all mean "the model did not find it". Show that plainly
-    // instead of an empty cell that looks like a rendering bug.
-    function formatValue(v) {
-        if (v === null || v === undefined || v === "") return '<span class="missing">not found</span>';
-        if (typeof v === "object") return escapeHtml(JSON.stringify(v, null, 1));
-        return escapeHtml(v);
+    // Pretty-print JSON with keys, strings and literals colored. Escapes first,
+    // so a value from the document can never inject markup.
+    function highlightJson(value) {
+        const text = escapeHtml(JSON.stringify(value, null, 2));
+        return text.replace(
+            /(&quot;(?:[^&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
+            (m, str, colon, lit, num) => {
+                if (str) return colon ? `<span class="k">${str}</span>${colon}` : `<span class="s">${str}</span>`;
+                if (lit) return `<span class="l">${lit}</span>`;
+                return `<span class="n">${num}</span>`;
+            },
+        );
     }
 
     async function refreshUsage() {
@@ -213,66 +334,98 @@
         const sel = $("template-select");
         sel.innerHTML = list.length
             ? list.map((t) => `<option value="${escapeHtml(t.name)}">${escapeHtml(t.name)} (${t.schema.fields.length} fields)</option>`).join("")
-            : '<option value="">No templates yet. Do steps 1 and 2 first.</option>';
+            : '<option value="">No templates yet. Infer and save one first.</option>';
         if (selectName) sel.value = selectName;
     }
 
-    // Wire a drop zone + hidden file input to one handler.
-    function setupDrop(dropId, inputId, labelId, onFile) {
-        const drop = $(dropId), input = $(inputId);
-        input.addEventListener("change", () => input.files[0] && onFile(input.files[0]));
+    // Wire a drop zone + hidden file input to one handler, and preview the PDF.
+    function setupDrop(prefix, onFile) {
+        const drop = $(`${prefix}-drop`), input = $(`${prefix}-file`);
+        let url = null;
+        const handle = (file) => {
+            $(`${prefix}-label`).textContent = file.name;
+            $(`${prefix}-file-name`).textContent = file.name;
+            if (url) URL.revokeObjectURL(url);
+            url = URL.createObjectURL(file);
+            const preview = $(`${prefix}-preview`);
+            preview.src = `${url}#toolbar=0&navpanes=0&view=FitH`;
+            preview.classList.add("shown");
+            onFile(file);
+        };
+        input.addEventListener("change", () => input.files[0] && handle(input.files[0]));
         drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
         drop.addEventListener("dragleave", () => drop.classList.remove("over"));
         drop.addEventListener("drop", (e) => {
             e.preventDefault();
             drop.classList.remove("over");
-            if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]);
+            if (e.dataTransfer.files[0]) handle(e.dataTransfer.files[0]);
         });
-        return (name) => { $(labelId).textContent = name; };
     }
 
-    // ── Step 1 ─────────────────────────────────────────────────────────────
-    const setInferLabel = setupDrop("infer-drop", "infer-file", "infer-label", async (file) => {
-        setInferLabel(file.name);
-        setStatus("infer-status", "Reading the document… (a local model can take ~30s)", "wait");
-        $("review-card").classList.add("hidden");
+    // ── Infer ──────────────────────────────────────────────────────────────
+    setupDrop("infer", async (file) => {
+        $("infer-cmd").innerHTML =
+            `<span class="dim">$</span> curl -X POST localhost/infer \\\n    -F <span class="str">"file=@${escapeHtml(file.name)}"</span>`;
+        setStatus("infer-status", "Reading the document… (a local model can take a minute)", "wait");
+        setPill("infer-pill", "running", "wait");
+        $("infer-time").hidden = true;
 
         const form = new FormData();
         form.append("file", file);
+        const started = performance.now();
         const resp = await fetch(`/infer?api_key=${API_KEY}`, { method: "POST", body: form });
+        setTime("infer-time", performance.now() - started);
         if (!resp.ok) {
+            setPill("infer-pill", `${resp.status}`, "error");
             setStatus("infer-status", await errorText(resp), "error");
             return;
         }
+        setPill("infer-pill", `${resp.status} OK`, "ok");
         inferred = await resp.json();
-        setStatus("infer-status", `Found ${inferred.suggested_schema.fields.length} fields.`, "ok");
+        setStatus("infer-status", "", "");
         renderReview();
         refreshUsage();
     });
 
-    // ── Step 2 ─────────────────────────────────────────────────────────────
     function renderReview() {
-        $("doc-type").textContent = inferred.document_type;
+        const fields = inferred.suggested_schema.fields;
+        $("schema-head").textContent = `${inferred.document_type} · ${fields.length} fields`;
         $("template-name").value = inferred.suggested_schema.name;
-        const sample = inferred.sample_extraction || {};
-        $("fields-body").innerHTML = inferred.suggested_schema.fields.map((f, i) => `
-            <tr>
-                <td><input type="checkbox" data-i="${i}" class="keep" checked></td>
-                <td><input type="text" data-i="${i}" class="fname" value="${escapeHtml(f.name)}"></td>
-                <td><select data-i="${i}" class="ftype">
-                    ${TYPES.map((t) => `<option ${t === f.type ? "selected" : ""}>${t}</option>`).join("")}
-                </select></td>
-                <td><input type="text" data-i="${i}" class="fdesc" value="${escapeHtml(f.description)}"></td>
-                <td class="value">${formatValue(sample[f.name])}</td>
-            </tr>`).join("");
+        if (!fields.length) {
+            $("schema-empty").textContent = "The model didn't find any fields in this document. Try again, or try a clearer PDF.";
+            $("schema-empty").hidden = false;
+            $("review").hidden = true;
+            $("sample-empty").hidden = false;
+            $("sample-json").hidden = true;
+            return;
+        }
+        $("fields-body").innerHTML = fields.map((f, i) => `
+            <div class="field">
+                <div class="field-top">
+                    <input type="checkbox" data-i="${i}" class="keep" checked title="keep this field">
+                    <input type="text" data-i="${i}" class="fname" value="${escapeHtml(f.name)}">
+                    <select data-i="${i}" class="ftype">
+                        ${TYPES.map((t) => `<option ${t === f.type ? "selected" : ""}>${t}</option>`).join("")}
+                    </select>
+                </div>
+                <input type="text" data-i="${i}" class="fdesc" value="${escapeHtml(f.description)}" placeholder="description">
+            </div>`).join("");
+        document.querySelectorAll("#fields-body .keep").forEach((box) => {
+            box.addEventListener("change", () => box.closest(".field").classList.toggle("off", !box.checked));
+        });
         $("save-status").textContent = "";
-        $("review-card").classList.remove("hidden");
+        $("schema-empty").hidden = true;
+        $("review").hidden = false;
+
+        $("sample-json").innerHTML = highlightJson(inferred.sample_extraction || {});
+        $("sample-empty").hidden = true;
+        $("sample-json").hidden = false;
     }
 
     // Build the schema from what is on screen, not from the original response,
     // so the user's edits are what gets saved.
     function schemaFromForm() {
-        const rows = [...document.querySelectorAll("#fields-body tr")];
+        const rows = [...document.querySelectorAll("#fields-body .field")];
         const fields = rows
             .filter((r) => r.querySelector(".keep").checked)
             .map((r) => {
@@ -306,40 +459,43 @@
         $("save-btn").disabled = false;
         if (!resp.ok) return setStatus("save-status", await errorText(resp), "error");
 
-        setStatus("save-status", `Saved "${schema.name}". Now use it in step 3.`, "ok");
+        setStatus("save-status", `Saved "${schema.name}". Use it in step 2 below.`, "ok");
         refreshTemplates(schema.name);
     });
 
-    // ── Step 3 ─────────────────────────────────────────────────────────────
-    const setExtractLabel = setupDrop("extract-drop", "extract-file", "extract-label", async (file) => {
-        setExtractLabel(file.name);
+    // ── Extract ────────────────────────────────────────────────────────────
+    setupDrop("extract", async (file) => {
         const templateName = $("template-select").value;
-        if (!templateName) return setStatus("extract-status", "Save a template first (steps 1 and 2).", "error");
+        if (!templateName) return setStatus("extract-status", "Save a template first.", "error");
 
         setStatus("extract-status", `Extracting with "${templateName}"…`, "wait");
-        $("result").classList.add("hidden");
+        setPill("extract-pill", "running", "wait");
+        $("extract-time").hidden = true;
 
         const form = new FormData();
         form.append("file", file);
         const params = new URLSearchParams({ template_name: templateName, api_key: API_KEY });
+        const started = performance.now();
         const resp = await fetch(`/extract?${params}`, { method: "POST", body: form });
-        if (!resp.ok) return setStatus("extract-status", await errorText(resp), "error");
+        setTime("extract-time", performance.now() - started);
+        if (!resp.ok) {
+            setPill("extract-pill", `${resp.status}`, "error");
+            return setStatus("extract-status", await errorText(resp), "error");
+        }
+        setPill("extract-pill", `${resp.status} OK`, "ok");
 
         const result = await resp.json();
         const entries = Object.entries(result.data || {});
         const missing = entries.filter(([, v]) => v === null || v === undefined || v === "").length;
-        setStatus("extract-status",
-            `Done. ${entries.length - missing} of ${entries.length} fields found.`, "ok");
+        setStatus("extract-status", `${entries.length - missing} of ${entries.length} fields found.`, "ok");
 
-        $("result-body").innerHTML = entries
-            .map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td class="value">${formatValue(v)}</td></tr>`)
-            .join("");
+        $("result-json").innerHTML = highlightJson(result.data || {});
         // Same caveat as the README: these two numbers are the model's own claim.
         $("result-note").textContent =
             `Model says confidence ${result.confidence} from page(s) ${result.source_pages.join(", ") || "none"}. ` +
             `Both are self-reported by the model, not measured, so don't treat them as a score.`;
-        $("result-raw").textContent = JSON.stringify(result, null, 2);
-        $("result").classList.remove("hidden");
+        $("result-empty").hidden = true;
+        $("result").hidden = false;
         refreshUsage();
     });
 

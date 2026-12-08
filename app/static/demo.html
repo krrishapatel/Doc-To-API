@@ -188,7 +188,7 @@
             <div class="panel">
                 <div class="panel-head">request<b id="infer-file-name"></b></div>
                 <div class="panel-body">
-                    <div class="cmd" id="infer-cmd"><span class="dim">$</span> curl -X POST localhost/infer \
+                    <div class="cmd" id="infer-cmd"><span class="dim">$</span> curl -X POST localhost:8000/infer \
     -F <span class="str">"file=@your.pdf"</span></div>
                     <label class="drop" id="infer-drop">
                         <input type="file" accept=".pdf" id="infer-file">
@@ -298,7 +298,19 @@
             if (typeof body.detail === "string") return body.detail;
             if (Array.isArray(body.detail)) return body.detail.map((d) => d.msg).join("; ");
         } catch (_) { /* not JSON, e.g. a bare 500 */ }
-        return `Request failed (HTTP ${resp.status}). Check the server terminal for details.`;
+        return `Request failed (HTTP ${resp.status}). Check the server terminal for details, and that Ollama is running.`;
+    }
+
+    // fetch() only rejects when the request never got an answer: the server is
+    // down or restarting. Turn that into null so each caller can show a message
+    // instead of leaving its pill stuck on "running".
+    const OFFLINE = "Can't reach the server. Is uvicorn still running in the terminal?";
+    async function call(url, options) {
+        try {
+            return await fetch(url, options);
+        } catch (_) {
+            return null;
+        }
     }
 
     function escapeHtml(s) {
@@ -322,15 +334,15 @@
     }
 
     async function refreshUsage() {
-        const resp = await fetch(`/usage?api_key=${API_KEY}`);
-        if (!resp.ok) return;
+        const resp = await call(`/usage?api_key=${API_KEY}`);
+        if (!resp || !resp.ok) return;
         const u = await resp.json();
         $("usage").textContent = `${u.extractions} / ${u.limit} extractions used (${u.tier})`;
     }
 
     async function refreshTemplates(selectName) {
-        const resp = await fetch("/templates");
-        const list = resp.ok ? await resp.json() : [];
+        const resp = await call("/templates");
+        const list = resp && resp.ok ? await resp.json() : [];
         const sel = $("template-select");
         sel.innerHTML = list.length
             ? list.map((t) => `<option value="${escapeHtml(t.name)}">${escapeHtml(t.name)} (${t.schema.fields.length} fields)</option>`).join("")
@@ -365,7 +377,7 @@
     // ── Infer ──────────────────────────────────────────────────────────────
     setupDrop("infer", async (file) => {
         $("infer-cmd").innerHTML =
-            `<span class="dim">$</span> curl -X POST localhost/infer \\\n    -F <span class="str">"file=@${escapeHtml(file.name)}"</span>`;
+            `<span class="dim">$</span> curl -X POST localhost:8000/infer \\\n    -F <span class="str">"file=@${escapeHtml(file.name)}"</span>`;
         setStatus("infer-status", "Reading the document… (a local model can take a minute)", "wait");
         setPill("infer-pill", "running", "wait");
         $("infer-time").hidden = true;
@@ -373,8 +385,12 @@
         const form = new FormData();
         form.append("file", file);
         const started = performance.now();
-        const resp = await fetch(`/infer?api_key=${API_KEY}`, { method: "POST", body: form });
+        const resp = await call(`/infer?api_key=${API_KEY}`, { method: "POST", body: form });
         setTime("infer-time", performance.now() - started);
+        if (!resp) {
+            setPill("infer-pill", "offline", "error");
+            return setStatus("infer-status", OFFLINE, "error");
+        }
         if (!resp.ok) {
             setPill("infer-pill", `${resp.status}`, "error");
             setStatus("infer-status", await errorText(resp), "error");
@@ -451,12 +467,13 @@
         if (!schema.fields.length) return setStatus("save-status", "Keep at least one field.", "error");
 
         $("save-btn").disabled = true;
-        const resp = await fetch(`/templates?api_key=${API_KEY}`, {
+        const resp = await call(`/templates?api_key=${API_KEY}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(schema),
         });
         $("save-btn").disabled = false;
+        if (!resp) return setStatus("save-status", OFFLINE, "error");
         if (!resp.ok) return setStatus("save-status", await errorText(resp), "error");
 
         setStatus("save-status", `Saved "${schema.name}". Use it in step 2 below.`, "ok");
@@ -476,8 +493,12 @@
         form.append("file", file);
         const params = new URLSearchParams({ template_name: templateName, api_key: API_KEY });
         const started = performance.now();
-        const resp = await fetch(`/extract?${params}`, { method: "POST", body: form });
+        const resp = await call(`/extract?${params}`, { method: "POST", body: form });
         setTime("extract-time", performance.now() - started);
+        if (!resp) {
+            setPill("extract-pill", "offline", "error");
+            return setStatus("extract-status", OFFLINE, "error");
+        }
         if (!resp.ok) {
             setPill("extract-pill", `${resp.status}`, "error");
             return setStatus("extract-status", await errorText(resp), "error");

@@ -35,6 +35,9 @@ uvicorn app.api:app --reload
 
 API docs at http://localhost:8000/docs
 
+Or open http://localhost:8000/demo to do the whole flow in the browser: upload a
+PDF, fix the inferred schema, save it as a template, and extract with it.
+
 ## Usage
 
 ### 1. Infer a schema from a document

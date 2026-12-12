@@ -14,7 +14,12 @@ from app.billing import (
     upgrade_tier,
 )
 from app.config import settings
-from app.extraction import extract_text_from_pdf, extract_with_schema, infer_schema
+from app.extraction import (
+    ModelOutputError,
+    extract_text_from_pdf,
+    extract_with_schema,
+    infer_schema,
+)
 from app.models import DocumentSchema, ExtractionResult, InferSchemaResponse, Template
 from app.templates import (
     delete_template,
@@ -76,7 +81,10 @@ async def infer_document_schema(file: UploadFile, api_key: str = "demo"):
     _require_quota(api_key)
 
     pages = await _read_pdf(file)
-    result = infer_schema(pages)
+    try:
+        result = infer_schema(pages)
+    except ModelOutputError as err:
+        raise HTTPException(status_code=502, detail=str(err)) from err
     increment_usage(api_key)
     return result
 
@@ -112,7 +120,10 @@ async def extract_document(
         )
 
     pages = await _read_pdf(file)
-    result = extract_with_schema(pages, template.document_schema)
+    try:
+        result = extract_with_schema(pages, template.document_schema)
+    except ModelOutputError as err:
+        raise HTTPException(status_code=502, detail=str(err)) from err
     # After the call succeeds, not before. A failed extraction produced nothing
     # the caller can use, so charging for it would be wrong.
     increment_usage(api_key)

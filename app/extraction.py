@@ -1,4 +1,6 @@
 import json
+import logging
+import shutil
 
 from openai import OpenAI
 from pypdf import PdfReader
@@ -6,15 +8,91 @@ from pypdf import PdfReader
 from app.config import settings
 from app.models import DocumentSchema, ExtractionResult, InferSchemaResponse
 
+logger = logging.getLogger(__name__)
+
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp")
+
+
+def ocr_available() -> bool:
+    """OCR needs the Tesseract binary plus the two Python packages that drive it.
+
+    All three are optional: without them the service still handles PDFs that have
+    a text layer, and a scanned upload gets the same 422 it always did.
+    """
+    if not settings.ocr_enabled or shutil.which("tesseract") is None:
+        return False
+    try:
+        import pypdfium2  # noqa: F401
+        import pytesseract  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _ocr_image(image) -> str:
+    import pytesseract
+
+    return pytesseract.image_to_string(image, lang=settings.ocr_language)
+
+
+def _render_pdf_page(file_path: str, index: int):
+    """Rasterize one PDF page for OCR. Scale 1.0 is 72 DPI, so scale = dpi / 72."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(file_path)
+    try:
+        return pdf[index].render(scale=settings.ocr_dpi / 72).to_pil()
+    finally:
+        pdf.close()
+
 
 def extract_text_from_pdf(file_path: str) -> list[dict]:
+    """Text per page, falling back to OCR for pages with no text layer.
+
+    A scanned PDF is a stack of images, so pypdf finds nothing on those pages. Mixed
+    documents are common too (a typed invoice with a scanned receipt stapled on),
+    so the fallback runs per page rather than for the whole file. Pages read by OCR
+    are marked, because their text can contain recognition errors that a text layer
+    would not.
+    """
     reader = PdfReader(file_path)
+    can_ocr = None  # checked lazily, only if some page actually needs it
     pages = []
     for i, page in enumerate(reader.pages):
         text = page.extract_text() or ""
         if text.strip():
             pages.append({"page": i + 1, "text": text})
+            continue
+        if can_ocr is None:
+            can_ocr = ocr_available()
+        if not can_ocr:
+            continue
+        try:
+            text = _ocr_image(_render_pdf_page(file_path, i))
+        except Exception:  # a bad page should not sink the rest of the document
+            logger.exception("OCR failed on page %d", i + 1)
+            continue
+        if text.strip():
+            pages.append({"page": i + 1, "text": text, "ocr": True})
     return pages
+
+
+def extract_text_from_image(file_path: str) -> list[dict]:
+    """A photo or scan uploaded directly is one page, read entirely by OCR."""
+    if not ocr_available():
+        return []
+    from PIL import Image
+
+    with Image.open(file_path) as image:
+        text = _ocr_image(image)
+    return [{"page": 1, "text": text, "ocr": True}] if text.strip() else []
+
+
+def _page_label(page: dict) -> str:
+    # Tell the model which pages came from OCR, so it treats odd characters there
+    # as likely recognition errors rather than as the document's real content.
+    suffix = ", OCR" if page.get("ocr") else ""
+    return f"[Page {page['page']}{suffix}]"
 
 
 class ModelOutputError(Exception):
@@ -88,7 +166,7 @@ def infer_schema(pages: list[dict]) -> InferSchemaResponse:
     client = OpenAI(api_key=settings.openai_api_key)
 
     combined_text = "\n\n".join(
-        f"[Page {p['page']}]\n{p['text']}" for p in pages[: settings.infer_page_limit]
+        f"{_page_label(p)}\n{p['text']}" for p in pages[: settings.infer_page_limit]
     )
 
     response = client.chat.completions.create(
@@ -152,7 +230,7 @@ def infer_schema(pages: list[dict]) -> InferSchemaResponse:
 def extract_with_schema(pages: list[dict], schema: DocumentSchema) -> ExtractionResult:
     client = OpenAI(api_key=settings.openai_api_key)
 
-    combined_text = "\n\n".join(f"[Page {p['page']}]\n{p['text']}" for p in pages)
+    combined_text = "\n\n".join(f"{_page_label(p)}\n{p['text']}" for p in pages)
 
     fields_desc = "\n".join(
         f"- {f.name} ({f.type}): {f.description}" for f in schema.fields

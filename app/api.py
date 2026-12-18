@@ -15,10 +15,13 @@ from app.billing import (
 )
 from app.config import settings
 from app.extraction import (
+    IMAGE_SUFFIXES,
     ModelOutputError,
+    extract_text_from_image,
     extract_text_from_pdf,
     extract_with_schema,
     infer_schema,
+    ocr_available,
 )
 from app.models import DocumentSchema, ExtractionResult, InferSchemaResponse, Template
 from app.templates import (
@@ -77,10 +80,10 @@ async def infer_document_schema(file: UploadFile, api_key: str = "demo"):
 
     Metered like /extract, because it makes the same paid model call.
     """
-    _validate_pdf(file)
+    _validate_upload(file)
     _require_quota(api_key)
 
-    pages = await _read_pdf(file)
+    pages = await _read_document(file)
     try:
         result = infer_schema(pages)
     except ModelOutputError as err:
@@ -100,7 +103,7 @@ async def extract_document(
     api_key: str = "demo",
 ):
     """Extract structured data from a document using a saved template."""
-    _validate_pdf(file)
+    _validate_upload(file)
     _require_quota(api_key)
 
     template = None
@@ -119,7 +122,7 @@ async def extract_document(
             ),
         )
 
-    pages = await _read_pdf(file)
+    pages = await _read_document(file)
     try:
         result = extract_with_schema(pages, template.document_schema)
     except ModelOutputError as err:
@@ -186,9 +189,16 @@ def remove_template(template_id: str):
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 
-def _validate_pdf(file: UploadFile):
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+SUPPORTED_SUFFIXES = (".pdf",) + IMAGE_SUFFIXES
+
+
+def _validate_upload(file: UploadFile):
+    name = (file.filename or "").lower()
+    if not name.endswith(SUPPORTED_SUFFIXES):
+        raise HTTPException(
+            status_code=400,
+            detail="Upload a PDF or an image (PNG, JPEG, TIFF, BMP or WebP).",
+        )
 
 
 def _usage_or_400(api_key: str) -> dict:
@@ -220,7 +230,7 @@ def _require_quota(api_key: str) -> None:
 _READ_CHUNK = 1024 * 1024
 
 
-async def _read_pdf(file: UploadFile) -> list[dict]:
+async def _read_document(file: UploadFile) -> list[dict]:
     """Stream the upload to one temp file, enforcing the size limit as it goes.
 
     This used to read the whole upload into a bytes object, check its length, and
@@ -237,7 +247,9 @@ async def _read_pdf(file: UploadFile) -> list[dict]:
 
     tmp_path = None
     try:
-        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+        suffix = Path(file.filename or "").suffix.lower() or ".pdf"
+        is_image = suffix in IMAGE_SUFFIXES
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
             tmp_path = tmp.name
             total = 0
             while True:
@@ -251,18 +263,23 @@ async def _read_pdf(file: UploadFile) -> list[dict]:
                         detail=f"File exceeds {settings.max_file_size_mb}MB limit.",
                     )
                 tmp.write(chunk)
-        pages = extract_text_from_pdf(tmp_path)
+        if is_image:
+            pages = extract_text_from_image(tmp_path)
+        else:
+            pages = extract_text_from_pdf(tmp_path)
     finally:
         if tmp_path:
             Path(tmp_path).unlink(missing_ok=True)
 
     if not pages:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                "Could not extract text from PDF. The file may be scanned/image-based."
-            ),
-        )
+        if ocr_available():
+            detail = "Could not find any text in the document, even with OCR."
+        else:
+            detail = (
+                "Could not extract text. The file may be scanned or an image, and "
+                "OCR is not available on this server (install Tesseract)."
+            )
+        raise HTTPException(status_code=422, detail=detail)
 
     return pages
 

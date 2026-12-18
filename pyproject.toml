@@ -19,11 +19,19 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# OCR for scanned PDFs and image uploads. Also needs the Tesseract binary
+# (brew install tesseract / apt-get install tesseract-ocr).
+ocr = [
+    "pypdfium2>=4.30.0",
+    "pytesseract>=0.3.13",
+    "pillow>=10.0.0",
+]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
     "httpx>=0.27.0",
     "ruff>=0.6.0",
+    "pillow>=10.0.0",
 ]
 
 [build-system]

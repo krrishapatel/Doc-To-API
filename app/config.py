@@ -12,6 +12,14 @@ class Settings(BaseSettings):
     # contrast, sends every page, because a field can be anywhere.
     infer_page_limit: int = 5
 
+    # OCR for scanned PDFs and image uploads. It only runs on pages that have no
+    # text layer, and only when Tesseract is installed (see ocr_available()).
+    # 200 DPI is the usual floor for reliable Tesseract output on printed text;
+    # higher helps small print but makes rendering slower and memory-heavier.
+    ocr_enabled: bool = True
+    ocr_dpi: int = 200
+    ocr_language: str = "eng"
+
     # The pricing table on the landing page. Kept here so the page, the quota
     # check and the tier upgrade all read the same numbers.
     free_tier_extractions: int = 50

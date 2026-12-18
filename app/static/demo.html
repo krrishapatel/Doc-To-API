@@ -191,7 +191,7 @@
                     <div class="cmd" id="infer-cmd"><span class="dim">$</span> curl -X POST localhost:8000/infer \
     -F <span class="str">"file=@your.pdf"</span></div>
                     <label class="drop" id="infer-drop">
-                        <input type="file" accept=".pdf" id="infer-file">
+                        <input type="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" id="infer-file">
                         <span id="infer-label">Drop a PDF here or click to choose</span>
                     </label>
                     <iframe class="preview" id="infer-preview" title="Uploaded PDF"></iframe>
@@ -240,7 +240,7 @@
                 <div class="panel-body">
                     <select class="template-select" id="template-select"></select>
                     <label class="drop" id="extract-drop">
-                        <input type="file" accept=".pdf" id="extract-file">
+                        <input type="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" id="extract-file">
                         <span id="extract-label">Drop a PDF here or click to choose</span>
                     </label>
                     <iframe class="preview" id="extract-preview" title="Uploaded PDF"></iframe>

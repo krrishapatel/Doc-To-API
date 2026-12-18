@@ -1,6 +1,7 @@
 # doctoapi
 
-Upload a PDF, get its data back as structured JSON through a REST API. The model
+Upload a PDF or a scanned image, get its data back as structured JSON through a
+REST API. The model
 proposes a schema from a sample document, you save it as a template, and later
 documents of the same kind are extracted against that template.
 
@@ -25,6 +26,10 @@ Upload PDF → infer schema → save as template → extract JSON via API
 git clone https://github.com/krrishapatel/Doc-To-API.git
 cd Doc-To-API
 pip install -e ".[dev]"
+
+# Optional: OCR for scanned PDFs and photos of documents
+brew install tesseract        # or: apt-get install tesseract-ocr
+pip install -e ".[ocr]"
 
 # Set your OpenAI key
 export DOCTOAPI_OPENAI_API_KEY=sk-...
@@ -111,7 +116,7 @@ calibrated probability or use it as an automated accept/reject threshold.
 | Method | Endpoint | Metered | Description |
 |--------|----------|---------|-------------|
 | GET | `/health` | no | Health check |
-| POST | `/infer` | yes | Upload PDF, get AI-inferred schema |
+| POST | `/infer` | yes | Upload a PDF or image, get AI-inferred schema |
 | POST | `/extract` | yes | Extract data using a saved template |
 | POST | `/templates` | no | Save a schema as a reusable template |
 | GET | `/templates` | no | List all templates |
@@ -154,7 +159,7 @@ doctoapi/
 │   ├── api.py          # FastAPI endpoints
 │   ├── billing.py      # Usage metering + Stripe checkout
 │   ├── config.py       # Settings (env vars), including tier limits
-│   ├── extraction.py   # PDF parsing + LLM schema inference + extraction
+│   ├── extraction.py   # PDF parsing + OCR fallback + LLM inference + extraction
 │   ├── models.py       # Pydantic models
 │   ├── templates.py    # Template CRUD (file-based storage)
 │   └── static/         # Landing page
@@ -167,6 +172,20 @@ Schema inference sends only the first `DOCTOAPI_INFER_PAGE_LIMIT` pages (default
 5) to the model, since recognizing a document's shape does not need all of it and
 the whole thing would be paid for on every call. Extraction sends every page,
 because a field can be anywhere.
+
+### Scanned documents
+
+A scanned PDF is a stack of images, so it has no text layer to read. When a page
+comes back empty, it is rendered with pypdfium2 at `DOCTOAPI_OCR_DPI` (default
+200) and read with Tesseract. The fallback runs per page, so a typed invoice with a
+scanned receipt attached only pays the OCR cost on the receipt. PNG, JPEG, TIFF,
+BMP and WebP uploads go straight to OCR.
+
+OCR pages are labeled `[Page N, OCR]` in the prompt, so the model treats a stray
+character there as a recognition error rather than real content. One page that
+fails OCR is logged and skipped rather than failing the whole document. Without
+Tesseract installed (or with `DOCTOAPI_OCR_ENABLED=false`) scanned uploads get a
+422 that says OCR is unavailable, and text PDFs work exactly as before.
 
 ## Development
 
@@ -181,7 +200,7 @@ ruff format .
 
 ## Roadmap
 
-- [ ] Image/scanned PDF support (OCR)
+- [x] Image/scanned PDF support (OCR, via Tesseract)
 - [ ] Webhook delivery (extract → POST to your URL)
 - [ ] Batch processing (upload 100 invoices at once)
 - [ ] Web UI for schema editing

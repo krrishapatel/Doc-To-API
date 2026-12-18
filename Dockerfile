@@ -14,4 +14,5 @@ COPY app/ app/
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]
+# Hosts like Render pass the port in $PORT; 8000 when run locally.
+CMD ["sh", "-c", "uvicorn app.api:app --host 0.0.0.0 --port ${PORT:-8000}"]

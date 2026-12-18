@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     business_tier_extractions: int = 10000
     free_tier_templates: int = 3
 
+    # Server-wide cap on model calls per UTC day, across every api_key. 0 is off.
+    # The per-key quota cannot protect the operator's OpenAI bill on a public demo,
+    # because anyone can send a new api_key; this can.
+    daily_model_call_cap: int = 0
+
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_pro_price_id: str = ""

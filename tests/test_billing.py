@@ -271,3 +271,35 @@ async def test_oversized_upload_is_rejected(client, a_template, monkeypatch):
     )
 
     assert resp.status_code == 413
+
+
+def test_daily_cap_blocks_model_calls_across_keys(monkeypatch):
+    """A new api_key resets the per-key quota, but not the server-wide cap."""
+    from unittest.mock import patch
+
+    from fastapi.testclient import TestClient
+
+    from app import billing
+    from app.api import app
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "daily_model_call_cap", 2)
+    billing.count_model_call()
+    billing.count_model_call()
+    assert billing.daily_cap_reached()
+
+    with patch("app.api.infer_schema") as infer:
+        resp = TestClient(app).post(
+            "/infer?api_key=brand-new-key",
+            files={"file": ("a.pdf", b"%PDF-1.4", "application/pdf")},
+        )
+    assert resp.status_code == 503
+    infer.assert_not_called()
+
+
+def test_daily_cap_off_by_default():
+    from app import billing
+
+    billing.count_model_call()
+    assert billing.model_calls_today() == 0
+    assert not billing.daily_cap_reached()

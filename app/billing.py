@@ -17,6 +17,7 @@ Tier numbers come from `settings` rather than being written here, so the pricing
 page has exactly one place to disagree with instead of three.
 """
 
+import datetime
 import json
 import os
 import re
@@ -165,3 +166,37 @@ def create_checkout_session(
         metadata=metadata or {},
     )
     return session.url
+
+
+def _global_path(day: str) -> Path:
+    # A "." can never appear in an api_key (see _SAFE_KEY), so this file cannot
+    # collide with any caller's usage file.
+    return USAGE_DIR / f"global.{day}.json"
+
+
+def _today() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+
+
+def model_calls_today() -> int:
+    path = _global_path(_today())
+    if not path.exists():
+        return 0
+    return json.loads(path.read_text()).get("calls", 0)
+
+
+def daily_cap_reached() -> bool:
+    cap = settings.daily_model_call_cap
+    return cap > 0 and model_calls_today() >= cap
+
+
+def count_model_call() -> None:
+    """Count one model call against the server-wide daily cap.
+
+    Counted when the call is made, not when it succeeds: a failed call still
+    costs money, and the cap exists to bound cost.
+    """
+    if settings.daily_model_call_cap <= 0:
+        return
+    day = _today()
+    _write_usage(_global_path(day), {"day": day, "calls": model_calls_today() + 1})

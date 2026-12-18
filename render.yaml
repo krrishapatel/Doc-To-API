@@ -1,0 +1,15 @@
+# One-click deploy on Render: New > Blueprint, then pick this repo.
+# Render asks for the OpenAI key during setup (sync: false keeps it out of git).
+services:
+  - type: web
+    name: doctoapi
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DOCTOAPI_OPENAI_API_KEY
+        sync: false
+      # Public demo: cap total model calls per day so the OpenAI bill has a ceiling.
+      - key: DOCTOAPI_DAILY_MODEL_CALL_CAP
+        value: "50"

@@ -7,7 +7,9 @@ from fastapi.responses import HTMLResponse
 
 from app.billing import (
     InvalidApiKey,
+    count_model_call,
     create_checkout_session,
+    daily_cap_reached,
     get_usage,
     increment_usage,
     template_limit,
@@ -84,6 +86,7 @@ async def infer_document_schema(file: UploadFile, api_key: str = "demo"):
     _require_quota(api_key)
 
     pages = await _read_document(file)
+    count_model_call()
     try:
         result = infer_schema(pages)
     except ModelOutputError as err:
@@ -123,6 +126,7 @@ async def extract_document(
         )
 
     pages = await _read_document(file)
+    count_model_call()
     try:
         result = extract_with_schema(pages, template.document_schema)
     except ModelOutputError as err:
@@ -215,6 +219,11 @@ def _require_quota(api_key: str) -> None:
     402 rather than 429: the allowance is a billing limit, not a rate limit, and
     the fix is to upgrade rather than to wait and retry.
     """
+    if daily_cap_reached():
+        raise HTTPException(
+            status_code=503,
+            detail="The demo has hit its daily usage cap. Try again tomorrow.",
+        )
     usage = _usage_or_400(api_key)
     if usage["extractions"] >= usage["limit"]:
         raise HTTPException(

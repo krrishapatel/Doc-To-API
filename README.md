@@ -187,6 +187,15 @@ fails OCR is logged and skipped rather than failing the whole document. Without
 Tesseract installed (or with `DOCTOAPI_OCR_ENABLED=false`) scanned uploads get a
 422 that says OCR is unavailable, and text PDFs work exactly as before.
 
+## Deploy
+
+`render.yaml` deploys the Docker image (Tesseract included) to Render's free plan:
+New > Blueprint, pick this repo, and paste your OpenAI key when asked.
+`DOCTOAPI_DAILY_MODEL_CALL_CAP` (50 in the blueprint) caps model calls per UTC day
+across every api_key, which the per-key quota cannot do on a public URL. The free
+plan's disk is temporary, so saved templates and usage reset when the service
+restarts.
+
 ## Development
 
 ```bash

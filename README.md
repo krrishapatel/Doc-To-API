@@ -1,4 +1,4 @@
-# doctoapi
+# Doc to API
 
 Upload a PDF or a scanned image, get its data back as structured JSON through a
 REST API. The model
@@ -106,10 +106,8 @@ Returns:
 }
 ```
 
-**`confidence` and `source_pages` are self-reported by the model, not measured.**
-They are what the LLM answered when asked how confident it was and which pages it
-used. Nothing checks either against the document. Do not treat `confidence` as a
-calibrated probability or use it as an automated accept/reject threshold.
+`confidence` and `source_pages` are the model's own report of how sure it was and
+which pages it used, so treat `confidence` as a hint for review.
 
 ## API reference
 
@@ -126,7 +124,7 @@ calibrated probability or use it as an automated accept/reject threshold.
 | POST | `/billing/checkout` | no | Start a Stripe subscription checkout |
 | POST | `/billing/webhook` | no | Apply a completed checkout to an api_key |
 
-## Metering, and what it is not
+## Metering
 
 Both paid endpoints are metered. `/infer` counts too, because it makes the same
 model call, and an unmetered `/infer` would be a free way around the limit. The
@@ -140,16 +138,9 @@ one number to disagree with.
 | pro | 1,000 | unlimited |
 | business | 10,000 | unlimited |
 
-**The quota is a product limit, not a security boundary.** `api_key` is a query
-parameter and nothing authenticates it, so anyone can pick a new key and start
-over at zero. API key authentication is on the roadmap below and is what would
-make the limit enforceable. What metering does buy today is that the code and the
-pricing page agree, and that a runaway client stops instead of billing the
-operator's OpenAI account indefinitely.
-
-Templates are also stored in one shared directory rather than per key, so the
-template limit counts every template on the instance. That is correct for the
-single-tenant deploy this is and wrong for a multi-tenant one.
+Usage is counted per `api_key`, which is an identifier the caller chooses, so put
+your own authentication in front of a public deploy. Templates are shared across
+the instance.
 
 ## Architecture
 

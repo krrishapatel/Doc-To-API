@@ -1,6 +1,10 @@
 import json
 import logging
+import os
 import shutil
+import threading
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 
 from openai import OpenAI
 from pypdf import PdfReader
@@ -9,6 +13,18 @@ from app.config import settings
 from app.models import DocumentSchema, ExtractionResult, InferSchemaResponse
 
 logger = logging.getLogger(__name__)
+
+# Tesseract runs as a separate process, so pages can be read side by side. One pool
+# for the whole server, so simultaneous uploads share these slots.
+OCR_WORKERS = max(1, min(settings.ocr_workers, os.cpu_count() or 1))
+_ocr_pool = ThreadPoolExecutor(OCR_WORKERS)
+
+# Taken before a page is rendered and given back once it has been read, so the
+# server never holds more rendered pages than it is reading, however many uploads.
+_ocr_slots = threading.Semaphore(OCR_WORKERS)
+
+# PDFium is not thread safe, and requests run in separate threads.
+_pdfium_lock = threading.Lock()
 
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp")
 
@@ -39,14 +55,26 @@ def _render_pdf_page(file_path: str, index: int):
     """Rasterize one PDF page for OCR. Scale 1.0 is 72 DPI, so scale = dpi / 72."""
     import pypdfium2 as pdfium
 
-    pdf = pdfium.PdfDocument(file_path)
+    with _pdfium_lock:
+        pdf = pdfium.PdfDocument(file_path)
+        try:
+            return pdf[index].render(scale=settings.ocr_dpi / 72).to_pil()
+        finally:
+            pdf.close()
+
+
+def _ocr_page(image, number: int) -> dict | None:
     try:
-        return pdf[index].render(scale=settings.ocr_dpi / 72).to_pil()
+        text = _ocr_image(image)
+    except Exception:  # a bad page should not sink the rest of the document
+        logger.exception("OCR failed on page %d", number)
+        return None
     finally:
-        pdf.close()
+        _ocr_slots.release()
+    return {"page": number, "text": text, "ocr": True} if text.strip() else None
 
 
-def extract_text_from_pdf(file_path: str) -> list[dict]:
+def extract_text_from_pdf(file_path: str, max_pages: int | None = None) -> list[dict]:
     """Text per page, falling back to OCR for pages with no text layer.
 
     A scanned PDF is a stack of images, so pypdf finds nothing on those pages. Mixed
@@ -54,26 +82,50 @@ def extract_text_from_pdf(file_path: str) -> list[dict]:
     so the fallback runs per page rather than for the whole file. Pages read by OCR
     are marked, because their text can contain recognition errors that a text layer
     would not.
+
+    `max_pages` stops once that many pages with text have been found, for callers
+    that only use the start of the document. The result is the same as reading
+    everything and keeping the first `max_pages`.
     """
     reader = PdfReader(file_path)
     can_ocr = None  # checked lazily, only if some page actually needs it
     pages = []
+    # Pages in order, each either text already read or a running OCR job. The queue
+    # is kept short so a long scan never holds many rendered pages in memory.
+    waiting = deque()
+
+    def settle(keep: int) -> None:
+        while len(waiting) > keep:
+            item = waiting.popleft()
+            page = item if isinstance(item, dict) else item.result()
+            if page:
+                pages.append(page)
+
     for i, page in enumerate(reader.pages):
+        # Everything waiting might turn out blank, so only settled pages count,
+        # unless enough are waiting that it is worth finding out.
+        if max_pages and len(pages) + len(waiting) >= max_pages:
+            settle(0)
+            if len(pages) >= max_pages:
+                break
         text = page.extract_text() or ""
         if text.strip():
-            pages.append({"page": i + 1, "text": text})
-            continue
-        if can_ocr is None:
-            can_ocr = ocr_available()
-        if not can_ocr:
-            continue
-        try:
-            text = _ocr_image(_render_pdf_page(file_path, i))
-        except Exception:  # a bad page should not sink the rest of the document
-            logger.exception("OCR failed on page %d", i + 1)
-            continue
-        if text.strip():
-            pages.append({"page": i + 1, "text": text, "ocr": True})
+            waiting.append({"page": i + 1, "text": text})
+        else:
+            if can_ocr is None:
+                can_ocr = ocr_available()
+            if not can_ocr:
+                continue
+            _ocr_slots.acquire()
+            try:
+                job = _ocr_pool.submit(_ocr_page, _render_pdf_page(file_path, i), i + 1)
+            except Exception:
+                _ocr_slots.release()
+                logger.exception("OCR failed on page %d", i + 1)
+                continue
+            waiting.append(job)
+        settle(OCR_WORKERS)
+    settle(0)
     return pages
 
 
@@ -84,7 +136,7 @@ def extract_text_from_image(file_path: str) -> list[dict]:
     from PIL import Image
 
     with Image.open(file_path) as image:
-        text = _ocr_image(image)
+        text = _ocr_pool.submit(_ocr_image, image).result()
     return [{"page": 1, "text": text, "ocr": True}] if text.strip() else []
 
 

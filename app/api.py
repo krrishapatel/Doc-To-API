@@ -1,8 +1,10 @@
 import logging
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
 
 from app.billing import (
@@ -85,14 +87,8 @@ async def infer_document_schema(file: UploadFile, api_key: str = "demo"):
     _validate_upload(file)
     _require_quota(api_key)
 
-    pages = await _read_document(file)
-    count_model_call()
-    try:
-        result = infer_schema(pages)
-    except ModelOutputError as err:
-        raise HTTPException(status_code=502, detail=str(err)) from err
-    increment_usage(api_key)
-    return result
+    pages = await _read_document(file, max_pages=settings.infer_page_limit)
+    return await _call_model(api_key, infer_schema, pages)
 
 
 # ── Extraction ───────────────────────────────────────────────────────────────
@@ -126,15 +122,9 @@ async def extract_document(
         )
 
     pages = await _read_document(file)
-    count_model_call()
-    try:
-        result = extract_with_schema(pages, template.document_schema)
-    except ModelOutputError as err:
-        raise HTTPException(status_code=502, detail=str(err)) from err
-    # After the call succeeds, not before. A failed extraction produced nothing
-    # the caller can use, so charging for it would be wrong.
-    increment_usage(api_key)
-    return result
+    return await _call_model(
+        api_key, extract_with_schema, pages, template.document_schema
+    )
 
 
 # ── Templates ────────────────────────────────────────────────────────────────
@@ -225,7 +215,7 @@ def _require_quota(api_key: str) -> None:
             detail="The demo has hit its daily usage cap. Try again tomorrow.",
         )
     usage = _usage_or_400(api_key)
-    if usage["extractions"] >= usage["limit"]:
+    if usage["extractions"] + _in_flight[api_key] >= usage["limit"]:
         raise HTTPException(
             status_code=402,
             detail=(
@@ -236,10 +226,39 @@ def _require_quota(api_key: str) -> None:
         )
 
 
+# Model calls running right now, per key. They are not in the usage file until they
+# succeed, so the quota check has to add them or concurrent requests could overshoot.
+_in_flight: Counter[str] = Counter()
+
+
+async def _call_model(api_key: str, call, *args):
+    """Run one paid model call without holding up other requests, and meter it.
+
+    The call takes seconds and blocks, so it runs in a worker thread. The metering
+    stays on the event loop, where nothing can interleave with it, so counts stay
+    exact. The quota is checked again because time has passed reading the document.
+    """
+    _require_quota(api_key)
+    count_model_call()
+    _in_flight[api_key] += 1
+    try:
+        result = await run_in_threadpool(call, *args)
+    except ModelOutputError as err:
+        raise HTTPException(status_code=502, detail=str(err)) from err
+    finally:
+        _in_flight[api_key] -= 1
+        if not _in_flight[api_key]:
+            del _in_flight[api_key]
+    # After the call succeeds, not before. A failed extraction produced nothing
+    # the caller can use, so charging for it would be wrong.
+    increment_usage(api_key)
+    return result
+
+
 _READ_CHUNK = 1024 * 1024
 
 
-async def _read_document(file: UploadFile) -> list[dict]:
+async def _read_document(file: UploadFile, max_pages: int | None = None) -> list[dict]:
     """Stream the upload to one temp file, enforcing the size limit as it goes.
 
     This used to read the whole upload into a bytes object, check its length, and
@@ -273,9 +292,11 @@ async def _read_document(file: UploadFile) -> list[dict]:
                     )
                 tmp.write(chunk)
         if is_image:
-            pages = extract_text_from_image(tmp_path)
+            pages = await run_in_threadpool(extract_text_from_image, tmp_path)
         else:
-            pages = extract_text_from_pdf(tmp_path)
+            pages = await run_in_threadpool(
+                extract_text_from_pdf, tmp_path, max_pages=max_pages
+            )
     finally:
         if tmp_path:
             Path(tmp_path).unlink(missing_ok=True)

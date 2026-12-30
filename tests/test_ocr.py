@@ -5,6 +5,9 @@ as a PDF, which gives a page with no text layer, exactly like a scanner's output
 They skip when Tesseract is not installed, so the suite still passes without it.
 """
 
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -115,12 +118,20 @@ def test_mixed_document_ocrs_only_the_blank_page():
 
 
 def test_one_failing_page_does_not_sink_the_document():
+    # Keyed on the page rather than on call order, since pages are read in parallel.
+    def ocr(image):
+        if image == "page 0":
+            raise RuntimeError("bad")
+        return "ok"
+
     pages_in = [type("P", (), {"extract_text": lambda self: ""})() for _ in range(2)]
     with (
         patch.object(extraction, "PdfReader") as reader,
         patch.object(extraction, "ocr_available", return_value=True),
-        patch.object(extraction, "_render_pdf_page", return_value="img"),
-        patch.object(extraction, "_ocr_image", side_effect=[RuntimeError("bad"), "ok"]),
+        patch.object(
+            extraction, "_render_pdf_page", side_effect=lambda path, i: f"page {i}"
+        ),
+        patch.object(extraction, "_ocr_image", side_effect=ocr),
     ):
         reader.return_value.pages = pages_in
         pages = extract_text_from_pdf("unused.pdf")
@@ -150,3 +161,38 @@ def test_unsupported_file_type_is_rejected():
 def test_ocr_pages_are_labeled_for_the_model():
     assert extraction._page_label({"page": 3, "ocr": True}) == "[Page 3, OCR]"
     assert extraction._page_label({"page": 3}) == "[Page 3]"
+
+
+def test_simultaneous_scans_never_hold_more_pages_than_slots():
+    held, most, lock = 0, 0, threading.Lock()
+
+    def render(path, i):
+        nonlocal held, most
+        with lock:
+            held += 1
+            most = max(most, held)
+        if i == 1:
+            with lock:
+                held -= 1
+            raise RuntimeError("bad page")
+        return i
+
+    def ocr(image):
+        nonlocal held
+        time.sleep(0.005)
+        with lock:
+            held -= 1
+        return f"text {image}"
+
+    pages_in = [type("P", (), {"extract_text": lambda self: ""})() for _ in range(6)]
+    with (
+        patch.object(extraction, "PdfReader") as reader,
+        patch.object(extraction, "ocr_available", return_value=True),
+        patch.object(extraction, "_render_pdf_page", side_effect=render),
+        patch.object(extraction, "_ocr_image", side_effect=ocr),
+        ThreadPoolExecutor(10) as uploads,
+    ):
+        reader.return_value.pages = pages_in
+        results = list(uploads.map(extract_text_from_pdf, ["scan.pdf"] * 10))
+    assert all([p["page"] for p in r] == [1, 3, 4, 5, 6] for r in results)
+    assert most <= extraction.OCR_WORKERS

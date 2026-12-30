@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     ocr_enabled: bool = True
     ocr_dpi: int = 200
     ocr_language: str = "eng"
+    # Pages read at the same time, across all uploads. Each one needs roughly 100 MB.
+    ocr_workers: int = 2
 
     # The pricing table on the landing page. Kept here so the page, the quota
     # check and the tier upgrade all read the same numbers.

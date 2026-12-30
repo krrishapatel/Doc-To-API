@@ -21,6 +21,7 @@ from app.config import settings
 from app.extraction import (
     IMAGE_SUFFIXES,
     ModelOutputError,
+    UnreadableDocument,
     extract_text_from_image,
     extract_text_from_pdf,
     extract_with_schema,
@@ -297,6 +298,8 @@ async def _read_document(file: UploadFile, max_pages: int | None = None) -> list
             pages = await run_in_threadpool(
                 extract_text_from_pdf, tmp_path, max_pages=max_pages
             )
+    except UnreadableDocument as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
     finally:
         if tmp_path:
             Path(tmp_path).unlink(missing_ok=True)

@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from openai import OpenAI
 from pypdf import PdfReader
+from pypdf.errors import DependencyError, FileNotDecryptedError
 
 from app.config import settings
 from app.models import DocumentSchema, ExtractionResult, InferSchemaResponse
@@ -27,6 +28,19 @@ _ocr_slots = threading.Semaphore(OCR_WORKERS)
 _pdfium_lock = threading.Lock()
 
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp")
+
+
+class UnreadableDocument(ValueError):
+    """The upload is damaged, locked, or not the kind of file its name says."""
+
+
+def _unreadable_pdf(err: Exception) -> UnreadableDocument:
+    # DependencyError is AES encryption, which pypdf only reads with an extra package.
+    if isinstance(err, (FileNotDecryptedError, DependencyError)):
+        return UnreadableDocument(
+            "This PDF is locked. Save a copy without a password and upload that."
+        )
+    return UnreadableDocument("This PDF is damaged or is not really a PDF.")
 
 
 def ocr_available() -> bool:
@@ -86,8 +100,16 @@ def extract_text_from_pdf(file_path: str, max_pages: int | None = None) -> list[
     `max_pages` stops once that many pages with text have been found, for callers
     that only use the start of the document. The result is the same as reading
     everything and keeping the first `max_pages`.
+
+    Raises UnreadableDocument for a PDF that is damaged or locked.
     """
-    reader = PdfReader(file_path)
+    # Damaged files make pypdf raise nearly anything (ValueError, KeyError,
+    # NotImplementedError), so its calls are guarded as a group.
+    try:
+        reader = PdfReader(file_path)
+        pdf_pages = list(reader.pages)
+    except Exception as err:
+        raise _unreadable_pdf(err) from err
     can_ocr = None  # checked lazily, only if some page actually needs it
     pages = []
     # Pages in order, each either text already read or a running OCR job. The queue
@@ -101,20 +123,26 @@ def extract_text_from_pdf(file_path: str, max_pages: int | None = None) -> list[
             if page:
                 pages.append(page)
 
-    for i, page in enumerate(reader.pages):
+    for i, page in enumerate(pdf_pages):
         # Everything waiting might turn out blank, so only settled pages count,
         # unless enough are waiting that it is worth finding out.
         if max_pages and len(pages) + len(waiting) >= max_pages:
             settle(0)
             if len(pages) >= max_pages:
                 break
-        text = page.extract_text() or ""
+        damaged = None
+        try:
+            text = page.extract_text() or ""
+        except Exception as err:
+            damaged, text = err, ""
         if text.strip():
             waiting.append({"page": i + 1, "text": text})
         else:
             if can_ocr is None:
                 can_ocr = ocr_available()
             if not can_ocr:
+                if damaged:  # leaving the page out silently would lose data
+                    raise _unreadable_pdf(damaged) from damaged
                 continue
             _ocr_slots.acquire()
             try:
@@ -135,7 +163,14 @@ def extract_text_from_image(file_path: str) -> list[dict]:
         return []
     from PIL import Image
 
-    with Image.open(file_path) as image:
+    try:
+        image = Image.open(file_path)
+        image.load()
+    except Exception as err:
+        raise UnreadableDocument(
+            "This image is damaged or is not really an image."
+        ) from err
+    with image:
         text = _ocr_pool.submit(_ocr_image, image).result()
     return [{"page": 1, "text": text, "ocr": True}] if text.strip() else []
 

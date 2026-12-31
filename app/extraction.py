@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from openai import OpenAI
 from pypdf import PdfReader
-from pypdf.errors import DependencyError, FileNotDecryptedError
+from pypdf.errors import FileNotDecryptedError
 
 from app.config import settings
 from app.models import DocumentSchema, ExtractionResult, InferSchemaResponse
@@ -35,8 +35,7 @@ class UnreadableDocument(ValueError):
 
 
 def _unreadable_pdf(err: Exception) -> UnreadableDocument:
-    # DependencyError is AES encryption, which pypdf only reads with an extra package.
-    if isinstance(err, (FileNotDecryptedError, DependencyError)):
+    if isinstance(err, FileNotDecryptedError):
         return UnreadableDocument(
             "This PDF is locked. Save a copy without a password and upload that."
         )

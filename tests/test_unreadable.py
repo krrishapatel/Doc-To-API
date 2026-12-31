@@ -38,6 +38,7 @@ def _pdf(lines):
 
 
 INVOICE = _pdf(["Invoice 1042", "Total due: 310.00"])
+ALGORITHMS = ["RC4-128", "AES-128", "AES-256"]
 
 
 @pytest.fixture
@@ -50,9 +51,9 @@ def _infer(client, name, body):
     return client.post("/infer", files={"file": (name, body, "application/pdf")})
 
 
-def _encrypted(password):
+def _encrypted(password, algorithm):
     writer = PdfWriter(clone_from=io.BytesIO(INVOICE))
-    writer.encrypt(password, owner_password="owner", algorithm="RC4-128")
+    writer.encrypt(password, owner_password="owner", algorithm=algorithm)
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
@@ -69,15 +70,17 @@ def test_a_damaged_pdf_is_a_422_and_is_not_charged(client, body):
     assert get_usage("demo")["extractions"] == before
 
 
-def test_a_locked_pdf_says_so(client):
-    resp = _infer(client, "locked.pdf", _encrypted("secret"))
+@pytest.mark.parametrize("algorithm", ALGORITHMS)
+def test_a_locked_pdf_says_so(client, algorithm):
+    resp = _infer(client, "locked.pdf", _encrypted("secret", algorithm))
     assert resp.status_code == 422
     assert "locked" in resp.json()["detail"]
 
 
-def test_a_pdf_that_only_restricts_editing_still_reads(tmp_path):
+@pytest.mark.parametrize("algorithm", ALGORITHMS)
+def test_a_pdf_that_only_restricts_editing_still_reads(tmp_path, algorithm):
     path = tmp_path / "restricted.pdf"
-    path.write_bytes(_encrypted(""))
+    path.write_bytes(_encrypted("", algorithm))
     want = PdfReader(io.BytesIO(INVOICE)).pages[0].extract_text()
     assert extraction.extract_text_from_pdf(str(path))[0]["text"] == want
 
